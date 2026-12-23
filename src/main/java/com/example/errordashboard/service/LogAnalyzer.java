@@ -25,9 +25,8 @@ public class LogAnalyzer {
     private static final int SAMPLE_LIMIT = 50;
     private static final int MAX_CAPTURED_LINE_CHARS = 16_384;
     private static final int MAX_STACK_CONTEXT_LINES = 10;
-    private static final Pattern INFO_PATTERN = Pattern.compile("\\bINFO\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DEBUG_PATTERN = Pattern.compile("\\bDEBUG\\b", Pattern.CASE_INSENSITIVE);
-    private static final Pattern TRACE_PATTERN = Pattern.compile("\\bTRACE\\b", Pattern.CASE_INSENSITIVE);
+        private static final Pattern LEVEL_PATTERN = Pattern.compile(
+            "\\b(ERROR|WARN(?:ING)?|FATAL|EXCEPTION|INFO|DEBUG|TRACE)\\b", Pattern.CASE_INSENSITIVE);
     private final LogStorageService storage;
 
     public LogAnalyzer(LogStorageService storage) {
@@ -43,13 +42,13 @@ public class LogAnalyzer {
              Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
             long[] counts = new long[3];
             scanLines(reader, "", line -> {
-                if (line.fatal()) counts[2]++;
-                if (line.error()) {
+                if (line.isFatalLine()) counts[2]++;
+                if (line.isErrorLine()) {
                     counts[0]++;
                     if (samples.size() == SAMPLE_LIMIT) samples.removeFirst();
                     samples.addLast(line.text());
                 }
-                if (line.warn()) counts[1]++;
+                if (line.isWarningLine()) counts[1]++;
             });
             errors = counts[0];
             warnings = counts[1];
@@ -101,26 +100,24 @@ public class LogAnalyzer {
 
     private boolean matchesLevel(ScannedLine line, String level) {
         return switch (level) {
-            case "ERROR" -> line.errorLevel();
-            case "WARN", "WARNING" -> line.warn();
-            case "FATAL" -> line.fatal();
-            case "EXCEPTION" -> line.exception();
-            case "INFO" -> hasLevel(line.text(), "INFO");
-            case "DEBUG" -> hasLevel(line.text(), "DEBUG");
-            case "TRACE" -> hasLevel(line.text(), "TRACE");
+            case "ERROR" -> line.detectedLevel().equals("ERROR")
+                || (line.detectedLevel().isEmpty() && line.errorLevel());
+            case "WARN", "WARNING" -> line.detectedLevel().equals("WARN")
+                || line.detectedLevel().equals("WARNING")
+                || (line.detectedLevel().isEmpty() && line.warn());
+            case "FATAL" -> line.detectedLevel().equals("FATAL")
+                    || (line.detectedLevel().isEmpty() && line.fatal());
+            case "EXCEPTION" -> line.detectedLevel().equals("EXCEPTION")
+                    || (line.detectedLevel().isEmpty() && line.exception());
+            case "INFO", "DEBUG", "TRACE" -> line.detectedLevel().equals(level);
             case "" -> true;
             default -> false;
         };
     }
 
-    private boolean hasLevel(String text, String level) {
-        Pattern pattern = switch (level) {
-            case "INFO" -> INFO_PATTERN;
-            case "DEBUG" -> DEBUG_PATTERN;
-            case "TRACE" -> TRACE_PATTERN;
-            default -> throw new IllegalArgumentException("Unsupported log level");
-        };
-        return pattern.matcher(text).find();
+    private String detectLevel(String text) {
+        var matcher = LEVEL_PATTERN.matcher(text);
+        return matcher.find() ? matcher.group(1).toUpperCase(Locale.ROOT) : "";
     }
 
     private void scanLines(Reader reader, String query, java.util.function.Consumer<ScannedLine> consumer)
@@ -176,13 +173,30 @@ public class LogAnalyzer {
     private void emitLine(java.util.function.Consumer<ScannedLine> consumer, StringBuilder captured,
                           boolean truncated, boolean[] matches) {
         String text = captured.toString() + (truncated ? " … [line truncated]" : "");
+        String detectedLevel = detectLevel(text);
         consumer.accept(new ScannedLine(text, matches[0] || matches[2] || matches[3],
-            matches[1], matches[2], matches[3], matches[4], matches[0],
+            matches[1], matches[2], matches[3], matches[4], matches[0], detectedLevel,
             text.stripLeading().startsWith("at ") || text.stripLeading().startsWith("Caused by:")));
     }
 
     private record ScannedLine(String text, boolean error, boolean warn, boolean fatal,
-                       boolean exception, boolean queryMatch, boolean errorLevel, boolean stackFrame) { }
+                       boolean exception, boolean queryMatch, boolean errorLevel, String detectedLevel,
+                       boolean stackFrame) {
+        private boolean isErrorLine() {
+            return detectedLevel.isEmpty() ? error || fatal || exception
+                    : detectedLevel.equals("ERROR") || detectedLevel.equals("FATAL")
+                            || detectedLevel.equals("EXCEPTION");
+        }
+
+        private boolean isWarningLine() {
+            return detectedLevel.isEmpty() ? warn
+                    : detectedLevel.equals("WARN") || detectedLevel.equals("WARNING");
+        }
+
+        private boolean isFatalLine() {
+            return detectedLevel.isEmpty() ? fatal : detectedLevel.equals("FATAL");
+        }
+    }
 
     private InputStream openTextStream(String storageKey) throws IOException {
         InputStream stream = storage.openStream(storageKey);

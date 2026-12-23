@@ -37,7 +37,7 @@ class LogFileApiIntegrationTest {
 
     @Test
     void uploadsScansPersistsAndDeletesFileAndMetadata() throws Exception {
-        byte[] content = "INFO startup\nERROR database unavailable\n\tat com.example.DatabaseService.connect(DatabaseService.java:42)\nWARN retrying\nFATAL shutdown\n"
+        byte[] content = "INFO startup\nINFO database message contains ERROR in its payload\nERROR database unavailable\n\tat com.example.DatabaseService.connect(DatabaseService.java:42)\nWARN retrying\nFATAL shutdown\n"
                 .getBytes(StandardCharsets.UTF_8);
         MockMultipartFile upload = new MockMultipartFile("file", "service.log", "text/plain", content);
 
@@ -64,9 +64,10 @@ class LogFileApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalMatches").value(1));
         mockMvc.perform(get("/api/logs/{id}/errors", id).param("level", "ERROR"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalMatches").value(1))
+                .andExpect(jsonPath("$.lines[0]").value("ERROR database unavailable"))
                 .andExpect(jsonPath("$.lines[1]").value("\tat com.example.DatabaseService.connect(DatabaseService.java:42)"));
         mockMvc.perform(get("/api/logs/{id}/errors", id).param("level", "INFO"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.totalMatches").value(1));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalMatches").value(2));
 
         mockMvc.perform(delete("/api/logs/{id}", id)).andExpect(status().isNoContent());
         assertThat(repository.findById(id)).isEmpty();
