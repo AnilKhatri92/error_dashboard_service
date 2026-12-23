@@ -10,7 +10,7 @@ From this directory:
 mvn spring-boot:run
 ```
 
-The dashboard is at [http://localhost:8080/](http://localhost:8080/). OpenAPI UI is available at [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html). By default, metadata uses an embedded H2 file database and log content is written under `./data/log-storage`.
+The dashboard is at [http://localhost:8081/](http://localhost:8081/). OpenAPI UI is available at [http://localhost:8081/swagger-ui.html](http://localhost:8081/swagger-ui.html). By default, metadata uses an embedded H2 file database and log content is written under `./data/log-storage`.
 
 Build and run tests with `mvn clean verify`.
 
@@ -19,21 +19,21 @@ Build and run tests with `mvn clean verify`.
 Upload a `.log`, `.txt`, `.json`, or `.gz` file:
 
 ```bash
-curl -F "file=@application.log" http://localhost:8080/api/logs/upload
+curl -F "file=@application.log" http://localhost:8081/api/logs/upload
 ```
 
 List files (search, paging and sorting are optional):
 
 ```bash
-curl "http://localhost:8080/api/logs?page=0&size=20&search=application&sortBy=errors&direction=desc"
-curl http://localhost:8080/api/logs/summary
-curl "http://localhost:8080/api/logs/FILE_ID/errors?level=ERROR&limit=100&offset=0"
+curl "http://localhost:8081/api/logs?page=0&size=20&search=application&sortBy=errors&direction=desc"
+curl http://localhost:8081/api/logs/summary
+curl "http://localhost:8081/api/logs/FILE_ID/errors?level=ERROR&limit=100&offset=0"
 ```
 
 Delete the file and its metadata:
 
 ```bash
-curl -X DELETE -i http://localhost:8080/api/logs/FILE_ID
+curl -X DELETE -i http://localhost:8081/api/logs/FILE_ID
 ```
 
 Supported sort fields are `uploadedAt`, `name`, `size`, and `errors`. Error-line filters accept `q`, `level` (`ERROR`, `WARN`, `FATAL`, or `EXCEPTION`), `limit` (1–500), and `offset`.
