@@ -24,7 +24,6 @@ public class LogAnalyzer {
 
     private static final int SAMPLE_LIMIT = 50;
     private static final int MAX_CAPTURED_LINE_CHARS = 16_384;
-    private static final int MAX_STACK_CONTEXT_LINES = 10;
         private static final Pattern LEVEL_PATTERN = Pattern.compile(
             "\\b(ERROR|WARN(?:ING)?|FATAL|EXCEPTION|INFO|DEBUG|TRACE)\\b", Pattern.CASE_INSENSITIVE);
     private final LogStorageService storage;
@@ -63,7 +62,7 @@ public class LogAnalyzer {
         String needle = query == null ? "" : query.toLowerCase(Locale.ROOT);
         String targetLevel = level == null ? "" : level.toUpperCase(Locale.ROOT);
         List<String> page = new ArrayList<>(limit);
-        long matched = 0;
+        long[] matchCount = {0};
         if (needle.length() > 256) throw new IllegalArgumentException("Search query must be 256 characters or fewer");
         if (!List.of("", "ERROR", "WARN", "WARNING", "FATAL", "EXCEPTION", "INFO", "DEBUG", "TRACE")
                 .contains(targetLevel)) {
@@ -71,28 +70,14 @@ public class LogAnalyzer {
         }
         try (InputStream stream = openTextStream(storageKey);
              Reader reader = new InputStreamReader(stream, StandardCharsets.UTF_8)) {
-            long[] matchCount = {0};
-            boolean[] includeStackTrace = {false};
-            int[] stackContextCount = {0};
             scanLines(reader, needle, line -> {
-                if (line.stackFrame()) {
-                    if (includeStackTrace[0] && stackContextCount[0] < MAX_STACK_CONTEXT_LINES) {
-                        page.add(line.text());
-                        stackContextCount[0]++;
-                    }
-                    return;
-                }
-                includeStackTrace[0] = false;
                 if ((!needle.isEmpty() && !line.queryMatch()) || !matchesLevel(line, targetLevel)) return;
                 if (matchCount[0] >= offset && matchCount[0] < offset + limit) {
                     page.add(line.text());
-                    includeStackTrace[0] = true;
-                    stackContextCount[0] = 0;
                 }
                 matchCount[0]++;
             });
-            matched = matchCount[0];
-            return new FilteredLines(matched, List.copyOf(page));
+            return new FilteredLines(matchCount[0], List.copyOf(page));
         } catch (IOException ex) {
             throw new StorageOperationException("Unable to read stored log lines", ex);
         }
@@ -175,13 +160,11 @@ public class LogAnalyzer {
         String text = captured.toString() + (truncated ? " … [line truncated]" : "");
         String detectedLevel = detectLevel(text);
         consumer.accept(new ScannedLine(text, matches[0] || matches[2] || matches[3],
-            matches[1], matches[2], matches[3], matches[4], matches[0], detectedLevel,
-            text.stripLeading().startsWith("at ") || text.stripLeading().startsWith("Caused by:")));
+            matches[1], matches[2], matches[3], matches[4], matches[0], detectedLevel));
     }
 
     private record ScannedLine(String text, boolean error, boolean warn, boolean fatal,
-                       boolean exception, boolean queryMatch, boolean errorLevel, String detectedLevel,
-                       boolean stackFrame) {
+                       boolean exception, boolean queryMatch, boolean errorLevel, String detectedLevel) {
         private boolean isErrorLine() {
             return detectedLevel.isEmpty() ? error || fatal || exception
                     : detectedLevel.equals("ERROR") || detectedLevel.equals("FATAL")

@@ -64,8 +64,8 @@ class LogFileApiIntegrationTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalMatches").value(1));
         mockMvc.perform(get("/api/logs/{id}/errors", id).param("level", "ERROR"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalMatches").value(1))
-                .andExpect(jsonPath("$.lines[0]").value("ERROR database unavailable"))
-                .andExpect(jsonPath("$.lines[1]").value("\tat com.example.DatabaseService.connect(DatabaseService.java:42)"));
+                .andExpect(jsonPath("$.lines.length()").value(1))
+                .andExpect(jsonPath("$.lines[0]").value("ERROR database unavailable"));
         mockMvc.perform(get("/api/logs/{id}/errors", id).param("level", "INFO"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.totalMatches").value(2));
 
