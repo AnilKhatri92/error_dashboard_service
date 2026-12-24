@@ -7,6 +7,7 @@ Standalone Spring Boot service for streaming log uploads, local file storage, me
 From this directory:
 
 ```bash
+$env:APP_SECURITY_PASSWORD = "use-a-long-unique-password"
 mvn spring-boot:run
 ```
 
@@ -19,22 +20,20 @@ Build and run tests with `mvn clean verify`.
 Upload a `.log`, `.txt`, `.json`, or `.gz` file:
 
 ```bash
-curl -F "file=@application.log" http://localhost:8081/api/logs/upload
+curl --user admin:$env:APP_SECURITY_PASSWORD -c cookies.txt -F "file=@application.log" http://localhost:8081/api/logs/upload
 ```
 
 List files (search, paging and sorting are optional):
 
 ```bash
-curl "http://localhost:8081/api/logs?page=0&size=20&search=application&sortBy=errors&direction=desc"
-curl http://localhost:8081/api/logs/summary
-curl "http://localhost:8081/api/logs/FILE_ID/errors?level=ERROR&limit=100&offset=0"
+curl --user admin:$env:APP_SECURITY_PASSWORD "http://localhost:8081/api/logs?page=0&size=20&search=application&sortBy=errors&direction=desc"
+curl --user admin:$env:APP_SECURITY_PASSWORD http://localhost:8081/api/logs/summary
+curl --user admin:$env:APP_SECURITY_PASSWORD "http://localhost:8081/api/logs/FILE_ID/errors?level=ERROR&limit=100&offset=0"
 ```
 
 Delete the file and its metadata:
 
-```bash
-curl -X DELETE -i http://localhost:8081/api/logs/FILE_ID
-```
+For a scripted `DELETE`, first obtain the `XSRF-TOKEN` cookie with an authenticated `GET`, then send its decoded value in the `X-XSRF-TOKEN` header.
 
 Supported sort fields are `uploadedAt`, `name`, `size`, and `errors`. Error-line filters accept `q`, `level` (`ERROR`, `WARN`, `FATAL`, or `EXCEPTION`), `limit` (1–500), and `offset`.
 
@@ -46,4 +45,4 @@ Uploads stream in 64 KiB buffers to a same-directory temporary file, calculate S
 
 ## Production notes
 
-Protect the API behind authentication and TLS before exposing it outside a trusted network. Restrict filesystem permissions, monitor free disk space, and configure backup/retention policies. Spring/Tomcat first spools multipart request data to temporary disk; configure adequate temp space for concurrent uploads. For object storage, implement `LogStorageService` with an S3-compatible, Google Cloud Storage, or Azure Blob adapter and bind it as the active bean. Keep metadata in PostgreSQL and use migrations when deploying multiple instances. Shared object storage is required when horizontally scaling beyond a single local-storage node.
+Authentication is enabled by default with HTTP Basic and a per-request CSRF token for browser mutations. Set `APP_SECURITY_USERNAME` and the required `APP_SECURITY_PASSWORD` through a secret manager or environment; do not commit credentials. Use HTTPS in production so credentials and log contents are encrypted in transit. Restrict filesystem permissions, monitor free disk space, and configure backup/retention policies. Spring/Tomcat first spools multipart request data to temporary disk; configure adequate temp space for concurrent uploads. For object storage, implement `LogStorageService` with an S3-compatible, Google Cloud Storage, or Azure Blob adapter and bind it as the active bean. Keep metadata in PostgreSQL and use migrations when deploying multiple instances. Shared object storage is required when horizontally scaling beyond a single local-storage node.

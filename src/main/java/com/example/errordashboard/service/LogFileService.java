@@ -91,6 +91,9 @@ public class LogFileService {
     @Transactional(readOnly = true)
     public Page<LogFileResponse> list(String search, int page, int size, String sortBy, String direction) {
         if (page < 0 || size < 1 || size > 100) throw new InvalidUploadException("Page must be >= 0 and size must be 1..100");
+        if (search != null && search.length() > 256) {
+            throw new InvalidUploadException("Search query must be 256 characters or fewer");
+        }
         String property = switch (sortBy == null ? "uploadedAt" : sortBy) {
             case "name" -> "originalFilename";
             case "size" -> "sizeBytes";
@@ -158,6 +161,9 @@ public class LogFileService {
 
     private String sanitizeFilename(String originalName) {
         if (originalName == null || originalName.isBlank()) throw new InvalidUploadException("Filename is required");
+        if (originalName.indexOf('\0') >= 0 || originalName.chars().anyMatch(Character::isISOControl)) {
+            throw new InvalidUploadException("Filename contains invalid control characters");
+        }
         String normalized = originalName.replace('\\', '/');
         for (String segment : normalized.split("/")) {
             if (segment.equals("..")) throw new InvalidUploadException("Path traversal is not allowed in filenames");
