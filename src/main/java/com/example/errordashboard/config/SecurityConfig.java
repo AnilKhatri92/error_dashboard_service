@@ -22,7 +22,9 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, SecurityProperties properties) throws Exception {
         if (!properties.isEnabled()) {
-            http.authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
+            http
+                .csrf(csrf -> csrf.disable())
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll());
             return http.build();
         }
 
